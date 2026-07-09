@@ -14,8 +14,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.datetime.*
 
 // --- CONFIGURACIÓN GLOBAL DE RED ---
-const val SERVER_IP = "192.168.100.35"
-const val BASE_URL = "http://$SERVER_IP/api"
+const val SERVER_IP = "faster-granny-ladybug.ngrok-free.dev"
+const val BASE_URL = "https://$SERVER_IP/api/"
 
 private val jsonConfig = Json {
     prettyPrint = true

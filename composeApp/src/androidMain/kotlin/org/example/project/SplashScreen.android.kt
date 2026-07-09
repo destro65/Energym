@@ -34,7 +34,8 @@ import kotlinx.coroutines.delay
 @Composable
 actual fun SplashScreen(onSplashFinished: () -> Unit) {
     var visible by remember { mutableStateOf(false) }
-    val soundPlayer = rememberSoundPlayer("splash_sound1")
+    val soundPlayer1 = rememberSoundPlayer("splash_sound1")
+    val soundPlayer2 = rememberSoundPlayer("energym")
     val infiniteTransition = rememberInfiniteTransition(label = "infinite")
 
     // Animación de escala para el logo y el resplandor
@@ -68,7 +69,8 @@ actual fun SplashScreen(onSplashFinished: () -> Unit) {
 
     LaunchedEffect(Unit) {
         visible = true
-        soundPlayer.play()
+        soundPlayer1.play()
+        soundPlayer2.play()
         delay(4000L) // Un poco más de tiempo para apreciar el arte
         onSplashFinished()
     }
