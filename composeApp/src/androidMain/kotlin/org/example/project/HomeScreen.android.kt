@@ -15,12 +15,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -178,18 +180,38 @@ actual fun HomeScreen(
                         IconButton(onClick = onNavigateToNotifications) { Icon(Icons.Default.Notifications, "Notificaciones") }
                     }
                     IconButton(onClick = onNavigateToProfile) { Icon(Icons.Default.Settings, "Perfil") }
-                    IconButton(onClick = { showLogoutDialog = true }) { Icon(Icons.Default.Logout, "Salir") }
+                    IconButton(onClick = { showLogoutDialog = true }) { Icon(Icons.AutoMirrored.Filled.Logout, "Salir") }
                 }
             )
         },
         bottomBar = {
             NavigationBar(containerColor = Color(0xFF39006F)) {
                 tabs.forEachIndexed { index, title ->
+                    val isSelected = selectedTabIndex == index
+                    val iconScale by androidx.compose.animation.core.animateFloatAsState(
+                        targetValue = if (isSelected) 1.3f else 1.0f,
+                        animationSpec = androidx.compose.animation.core.spring(
+                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+                            stiffness = androidx.compose.animation.core.Spring.StiffnessLow
+                        )
+                    )
+
                     NavigationBarItem(
-                        selected = selectedTabIndex == index,
+                        selected = isSelected,
                         onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                        icon = { Icon(when(index) { 0 -> Icons.Default.Dashboard; 1 -> Icons.Default.FitnessCenter; 2 -> Icons.Default.Storefront; else -> Icons.Default.Groups }, contentDescription = title) },
-                        label = { Text(title, fontSize = 10.sp) },
+                        icon = { 
+                            Icon(
+                                when(index) { 
+                                    0 -> Icons.Default.Dashboard
+                                    1 -> Icons.Default.FitnessCenter
+                                    2 -> Icons.Default.Storefront
+                                    else -> Icons.Default.Groups 
+                                }, 
+                                contentDescription = title,
+                                modifier = Modifier.scale(iconScale)
+                            ) 
+                        },
+                        label = { Text(title, fontSize = 10.sp, fontWeight = if(isSelected) FontWeight.Bold else FontWeight.Normal) },
                         colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFFB39DDB), unselectedIconColor = Color.White.copy(alpha = 0.6f), selectedTextColor = Color(0xFFB39DDB), unselectedTextColor = Color.White.copy(alpha = 0.6f), indicatorColor = Color.Transparent)
                     )
                 }
@@ -214,7 +236,7 @@ actual fun HomeScreen(
                         userData = userData,
                         healthHistory = healthHistory
                     )
-                    1 -> RoutinesScreen(userGoal = userGoal, onBack = {})
+                    1 -> RoutinesScreen(userGoal = userGoal, userData = userData, onBack = {})
                     2 -> ShopScreen()
                     3 -> SocialScreen()
                 }
@@ -242,7 +264,6 @@ fun DashboardContent(
     val lastRecord = healthHistory.getOrNull(healthHistory.size - 2)
     val prevImc = lastRecord?.imc ?: 0.0
     val prevFat = lastRecord?.grasa ?: 0.0
-    val prevMuscle = lastRecord?.musculo ?: 0.0
 
     val imcColor = when {
         imc < 18.5 -> Color(0xFFFFD54F) // Bajo
@@ -290,7 +311,7 @@ fun DashboardContent(
                 }
             }
             Box(modifier = Modifier.size(70.dp).border(2.dp, Color(0xFFB39DDB), CircleShape).padding(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) {
-                if (!userData?.foto_url.isNullOrEmpty()) KamelImage(resource = asyncPainterResource(getFullImageUrl(userData!!.foto_url)!!), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (!userData?.foto_url.isNullOrEmpty()) KamelImage(resource = asyncPainterResource(getFullImageUrl(userData?.foto_url)!!), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 else Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(40.dp))
             }
         }

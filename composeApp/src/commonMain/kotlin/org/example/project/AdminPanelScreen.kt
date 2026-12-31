@@ -62,7 +62,7 @@ expect fun ImagePicker(
 @Composable
 fun AdminPanelScreen(adminName: String, onLogout: () -> Unit, onSwitchToUserView: () -> Unit) {
     val tabs = listOf("Dashboard", "Usuarios", "Tienda")
-    val pagerState = rememberPagerState(pageCount = { tabs.size })
+    val pagerState = rememberPagerState { tabs.size }
     val scope = rememberCoroutineScope()
     val apiService = remember { ApiService() }
     val sessionManager = rememberSessionManager()
@@ -194,9 +194,9 @@ fun AdminPanelScreen(adminName: String, onLogout: () -> Unit, onSwitchToUserView
 
 @Composable
 fun AdminDashboardTab(adminName: String, userList: List<UserInfo>, historyList: List<SubscriptionHistory>, onExportClick: () -> Unit) {
-    val expiringUsers = userList.filter { it.rol == "normal" && it.dias_suscripcion in 1..4 }
+    val expiringUsers = userList.filter { it.rol == "normal" && (it.dias_suscripcion in 0..4) }
     val usersLastMonth = remember(userList) {
-        val now = kotlinx.datetime.Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+        val now = kotlinx.datetime.Clock.System.now().toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault()).date
         userList.count { user ->
             try {
                 val regDate = user.fecha_registro?.split(" ")?.get(0)?.let { LocalDate.parse(it) }
@@ -262,6 +262,7 @@ fun AdminDashboardTab(adminName: String, userList: List<UserInfo>, historyList: 
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text("+${item.dias_agregados} días", color = Color(0xFF81C784), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text("Total: ${item.dias_totales} d", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
                                 Text(item.fecha_accion.split(" ")[0], color = Color.Gray, fontSize = 10.sp)
                             }
                         }
@@ -498,6 +499,9 @@ fun UserDetailView(user: UserInfo, apiService: ApiService, token: String, adminN
     var tempFechaNac by remember { mutableStateOf(TextFieldValue(user.fecha_nacimiento ?: "")) }
     var tempRol by remember { mutableStateOf(user.rol) }
     
+    var showPasswordDialogForDelete by remember { mutableStateOf(false) }
+    var showPasswordDialogForAdmin by remember { mutableStateOf(false) }
+    
     val ageCalculated = remember(tempFechaNac.text) { org.example.project.calcularEdad(tempFechaNac.text) }
     
     var showDeleteConfirm by remember { mutableStateOf(false) }; var isUpdating by remember { mutableStateOf(false) }
@@ -519,7 +523,7 @@ fun UserDetailView(user: UserInfo, apiService: ApiService, token: String, adminN
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Editar Usuario", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.width(8.dp))
-                        IconButton(onClick = { showDeleteConfirm = true }, modifier = Modifier.size(32.dp)) {
+                        IconButton(onClick = { showPasswordDialogForDelete = true }, modifier = Modifier.size(32.dp)) {
                             Icon(Icons.Default.Delete, "Eliminar", tint = Color.Red, modifier = Modifier.size(20.dp))
                         }
                     }
@@ -581,8 +585,20 @@ fun UserDetailView(user: UserInfo, apiService: ApiService, token: String, adminN
                                 RadioButton(selected = tempRol == "normal", onClick = { tempRol = "normal" }, colors = RadioButtonDefaults.colors(selectedColor = Color(0xFFB39DDB)))
                                 Text("Usuario Normal", color = Color.White)
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { tempRol = "admin" }) {
-                                RadioButton(selected = tempRol == "admin", onClick = { tempRol = "admin" }, colors = RadioButtonDefaults.colors(selectedColor = Color.Red))
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { 
+                                if (user.rol == "normal" && tempRol != "admin") {
+                                    showPasswordDialogForAdmin = true 
+                                } else {
+                                    tempRol = "admin"
+                                }
+                            }) {
+                                RadioButton(selected = tempRol == "admin", onClick = { 
+                                    if (user.rol == "normal" && tempRol != "admin") {
+                                        showPasswordDialogForAdmin = true 
+                                    } else {
+                                        tempRol = "admin"
+                                    }
+                                }, colors = RadioButtonDefaults.colors(selectedColor = Color.Red))
                                 Text("Administrador", color = Color.White)
                             }
                         }
@@ -609,8 +625,12 @@ fun UserDetailView(user: UserInfo, apiService: ApiService, token: String, adminN
                         AwardSwitchRow("Premio Determinación", premioDeterminacion, user.fecha_premio_determinacion) { premioDeterminacion = it }
                     }
                     Column(modifier = Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(8.dp)).padding(12.dp)) {
-                        Text("Suscripción: ${user.dias_suscripcion} días", color = Color.White, fontWeight = FontWeight.Bold)
+                        val totalDays = user.dias_suscripcion + (tempSuscripcionAdd.toIntOrNull() ?: 0)
+                        Text("Suscripción Actual: ${user.dias_suscripcion} días", color = Color.White, fontWeight = FontWeight.Bold)
                         OutlinedTextField(value = tempSuscripcionAdd, onValueChange = { if(it.all { c -> c.isDigit() }) tempSuscripcionAdd = it }, label = { Text("Añadir Días") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        if (tempSuscripcionAdd.isNotEmpty()) {
+                            Text("Suscripción Total: $totalDays días", color = Color(0xFF81C784), fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                        }
                     }
                     Button(onClick = {
                         isUpdating = true
@@ -633,7 +653,69 @@ fun UserDetailView(user: UserInfo, apiService: ApiService, token: String, adminN
             dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("CANCELAR", color = Color.White) } }
         )
     }
+
+    if (showPasswordDialogForDelete) {
+        ConfirmPasswordDialog(
+            onDismiss = { showPasswordDialogForDelete = false },
+            onConfirm = { 
+                showPasswordDialogForDelete = false
+                showDeleteConfirm = true 
+            }
+        )
+    }
+
+    if (showPasswordDialogForAdmin) {
+        ConfirmPasswordDialog(
+            onDismiss = { showPasswordDialogForAdmin = false },
+            onConfirm = { 
+                showPasswordDialogForAdmin = false
+                tempRol = "admin"
+            }
+        )
+    }
 }
+
+@Composable
+fun ConfirmPasswordDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    var password by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF220044),
+        title = { Text("Confirmar Acción", color = Color.White) },
+        text = {
+            Column {
+                Text("Ingresa la contraseña de administrador para continuar:", color = Color.White.copy(alpha = 0.8f))
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Contraseña") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, 
+                        unfocusedTextColor = Color.White, 
+                        focusedBorderColor = Color(0xFFB39DDB), 
+                        unfocusedBorderColor = Color.Gray,
+                        focusedLabelColor = Color(0xFFB39DDB),
+                        unfocusedLabelColor = Color.Gray
+                    )
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (password == "admin123") {
+                    onConfirm()
+                }
+            }) { Text("CONFIRMAR", color = Color(0xFFB39DDB), fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("CANCELAR", color = Color.White) }
+        }
+    )
+}
+
 
 @Composable fun ExpandableSection(title: String, content: @Composable () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
@@ -709,7 +791,7 @@ fun ArticuloDetailView(articulo: Articulo, apiService: ApiService, onRefresh: ()
     var tempNombre by remember { mutableStateOf(articulo.nombre) }; var tempDesc by remember { mutableStateOf(articulo.descripcion ?: "") }
     var tempPrecio by remember { mutableStateOf(articulo.precio.toString()) }; var tempStock by remember { mutableStateOf(articulo.stock.toString()) }
     var tempCat by remember { mutableStateOf(articulo.categoria) }; var mainPhoto by remember { mutableStateOf(articulo.foto_url) }
-    val allPhotos = remember(articulo) { (listOf(articulo.foto_url) + (articulo.fotos_adicionales ?: emptyList())).filterNotNull().distinct() }
+    val allPhotos = remember(articulo) { (listOf(articulo.foto_url) + (articulo.fotos_adicionales ?: emptyList())).asSequence().filterNotNull().distinct().toList() }
     val fotosABorrar = remember { mutableStateListOf<String>() }; val newPhotos = remember { mutableStateListOf<ByteArray>() }
     var showDelConfirm by remember { mutableStateOf(false) }; var isUpdating by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()

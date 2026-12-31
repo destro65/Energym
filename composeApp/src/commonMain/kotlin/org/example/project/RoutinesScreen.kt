@@ -35,7 +35,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlinx.datetime.Clock
+import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
@@ -88,7 +88,7 @@ fun getDietForGoal(goal: String): List<Exercise> {
     }
 }
 
-fun getRoutinePartsForGoal(goal: String, itemName: String): List<ExercisePart> {
+fun getRoutinePartsForGoal(itemName: String): List<ExercisePart> {
     return when (itemName) {
         "Pecho" -> listOf(
             ExercisePart("Pecho Alto", listOf(
@@ -207,13 +207,29 @@ fun getRoutinePartsForGoal(goal: String, itemName: String): List<ExercisePart> {
 }
 
 @Composable
-fun RoutinesScreen(userGoal: String, onBack: () -> Unit) {
+fun RoutinesScreen(userGoal: String, userData: UserInfo?, onBack: () -> Unit) {
     var selectedItem by remember { mutableStateOf<RadarItem?>(null) }
     var showDiet by remember { mutableStateOf(false) }
     var rotationAngle by remember { mutableStateOf(0f) }
     var showRecoveryInfoDialog by remember { mutableStateOf(false) }
+    
+    val apiService = remember { ApiService() }
+    val sessionManager = rememberSessionManager()
+    val scope = rememberCoroutineScope()
+    var trainingHistory by remember { mutableStateOf<List<TrainingLog>>(emptyList()) }
 
     val radarItems = getRadarItemsForGoal(userGoal)
+
+    fun refreshHistory() {
+        scope.launch {
+            val token = sessionManager.getToken() ?: ""
+            userData?.let {
+                trainingHistory = apiService.getTrainingHistory(token, it.id_usuario)
+            }
+        }
+    }
+
+    LaunchedEffect(userData) { refreshHistory() }
 
     if (showRecoveryInfoDialog) {
         AlertDialog(
@@ -288,6 +304,35 @@ fun RoutinesScreen(userGoal: String, onBack: () -> Unit) {
                         Text(text = item.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
                 }
+                
+                // --- SECCIÓN DE HISTORIAL (ABOJO) ---
+                if (trainingHistory.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 24.dp)
+                            .fillMaxWidth(0.8f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White.copy(alpha = 0.05f))
+                            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.History, null, tint = Color.Gray, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Últimos entrenamientos", color = Color.Gray, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            trainingHistory.take(2).forEach { log ->
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(log.musculo, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    val datePart = log.fecha.split("T").firstOrNull() ?: log.fecha
+                                    Text(datePart, color = Color.Gray, fontSize = 10.sp)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -298,11 +343,17 @@ fun RoutinesScreen(userGoal: String, onBack: () -> Unit) {
             exit = fadeOut(tween(300)) + scaleOut(tween(300))
         ) {
             selectedItem?.let { item ->
-                val parts = getRoutinePartsForGoal(userGoal, item.name)
+                val parts = getRoutinePartsForGoal(item.name)
                 RoutinePartsDetailView(
                     itemName = item.name,
                     parts = parts,
-                    onDismiss = { selectedItem = null }
+                    userData = userData,
+                    apiService = apiService,
+                    sessionManager = sessionManager,
+                    onDismiss = { 
+                        selectedItem = null
+                        refreshHistory()
+                    }
                 )
             }
         }
@@ -323,7 +374,28 @@ fun RoutinesScreen(userGoal: String, onBack: () -> Unit) {
 }
 
 @Composable
-fun RoutinePartsDetailView(itemName: String, parts: List<ExercisePart>, onDismiss: () -> Unit) {
+fun RoutinePartsDetailView(
+    itemName: String, 
+    parts: List<ExercisePart>, 
+    userData: UserInfo?,
+    apiService: ApiService,
+    sessionManager: SessionManager,
+    onDismiss: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var isRegistering by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    if (errorMessage != null) {
+        AlertDialog(
+            onDismissRequest = { errorMessage = null },
+            title = { Text("Error", color = Color.Red) },
+            text = { Text(errorMessage!!, color = Color.White) },
+            containerColor = Color(0xFF330000),
+            confirmButton = { TextButton(onClick = { errorMessage = null }) { Text("OK", color = Color.White) } }
+        )
+    }
+
     Box(
         modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.9f)).clickable { onDismiss() },
         contentAlignment = Alignment.Center
@@ -342,6 +414,36 @@ fun RoutinePartsDetailView(itemName: String, parts: List<ExercisePart>, onDismis
                     }
                     IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, null, tint = Color.White) }
                 }
+                
+                Button(
+                    onClick = {
+                        scope.launch {
+                            isRegistering = true
+                            val token = sessionManager.getToken() ?: ""
+                            userData?.let {
+                                val success = apiService.saveTrainingLog(token, it.id_usuario, itemName)
+                                if (success) {
+                                    onDismiss()
+                                } else {
+                                    errorMessage = "No se pudo registrar el entrenamiento en el servidor."
+                                }
+                            }
+                            isRegistering = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB39DDB)),
+                    enabled = !isRegistering
+                ) {
+                    if (isRegistering) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.Black)
+                    } else {
+                        Icon(Icons.Default.Check, null, tint = Color.Black)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("MARCAR COMO ENTRENADO HOY", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+
                 HorizontalDivider(color = Color(0xFFB39DDB).copy(alpha = 0.3f), modifier = Modifier.padding(vertical = 8.dp))
                 
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(bottom = 16.dp)) {

@@ -14,8 +14,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.datetime.*
 
 // --- CONFIGURACIÓN GLOBAL DE RED ---
-const val SERVER_IP = "faster-granny-ladybug.ngrok-free.dev"
-const val BASE_URL = "https://$SERVER_IP/api/"
+const val SERVER_IP = "energym-5fze.onrender.com"
+const val BASE_URL = "https://$SERVER_IP/"
 
 private val jsonConfig = Json {
     prettyPrint = true
@@ -70,7 +70,19 @@ data class SubscriptionHistory(
     val nombre_usuario: String = "",
     val nombre_admin: String = "",
     val dias_agregados: Int = 0,
+    val dias_totales: Int = 0,
     val fecha_accion: String = ""
+)
+
+@Serializable
+data class TrainingRequest(val user_id: Int, val musculo: String)
+
+@Serializable
+data class TrainingLog(
+    val id_entrenamiento: Int = 0,
+    val id_usuario: Int = 0,
+    val musculo: String = "",
+    val fecha: String = ""
 )
 
 @Serializable
@@ -135,54 +147,14 @@ fun getFullImageUrl(url: String?): String? {
 }
 
 fun calcularEdad(fechaNacimiento: String?): String {
-    if (fechaNacimiento.isNullOrBlank() || fechaNacimiento == "0000-00-00") return "N/A"
+    if (fechaNacimiento.isNullOrBlank() || (fechaNacimiento == "0000-00-00")) return "N/A"
     return try {
         val parts = fechaNacimiento.split("-")
         if (parts.size < 3) return "N/A"
         val birthDate = LocalDate(parts[0].toInt(), parts[1].toInt(), parts[2].toInt())
-        val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
-        val years = birthDate.yearsUntil(now)
-        years.toString()
-    } catch (e: Exception) { "N/A" }
-}
-
-fun formatBirthDateInput(input: String): String {
-    val digits = input.filter { it.isDigit() }.take(8)
-    if (digits.isEmpty()) return ""
-    
-    val year = digits.take(4)
-    var month = ""
-    var day = ""
-    
-    if (digits.length >= 5) {
-        val mPart = digits.substring(4)
-        if (mPart.length == 1) {
-            month = if (mPart[0] > '1') "0${mPart[0]}" else mPart
-        } else {
-            var mVal = mPart.substring(0, 2).toIntOrNull() ?: 0
-            if (mVal > 12) mVal = 12
-            if (mVal == 0) mVal = 1
-            month = mVal.toString().padStart(2, '0')
-            
-            if (digits.length >= 7) {
-                val dPart = digits.substring(6)
-                if (dPart.length == 1) {
-                    day = if (dPart[0] > '3') "0${dPart[0]}" else dPart
-                } else {
-                    var dVal = dPart.substring(0, 2).toIntOrNull() ?: 0
-                    if (dVal > 31) dVal = 31
-                    if (dVal == 0) dVal = 1
-                    day = dVal.toString().padStart(2, '0')
-                }
-            }
-        }
-    }
-
-    return buildString {
-        append(year)
-        if (month.isNotEmpty()) append("-").append(month)
-        if (day.isNotEmpty()) append("-").append(day)
-    }.take(10)
+        val now = kotlinx.datetime.Clock.System.now().toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault()).date
+        birthDate.yearsUntil(now).toString()
+    } catch (_: Exception) { "N/A" }
 }
 
 class ApiService {
@@ -364,5 +336,26 @@ class ApiService {
                 header("Authorization", "Bearer $token")
             }.status == HttpStatusCode.OK
         } catch (_: Exception) { false }
+    }
+
+    suspend fun saveTrainingLog(token: String, userId: Int, musculo: String): Boolean {
+        return try {
+            val response = apiClient.post("$baseUrl/users.php?action=save_training") {
+                header("Authorization", "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(TrainingRequest(userId, musculo))
+            }
+            response.status == HttpStatusCode.OK
+        } catch (_: Exception) { false }
+    }
+
+    suspend fun getTrainingHistory(token: String, userId: Int): List<TrainingLog> {
+        return try {
+            val response = apiClient.get("$baseUrl/users.php?action=get_training_history&user_id=$userId") {
+                header("Authorization", "Bearer $token")
+            }
+            val text = cleanResponse(response.bodyAsText().trim())
+            if (text.startsWith("[")) jsonConfig.decodeFromString<List<TrainingLog>>(text) else emptyList()
+        } catch (_: Exception) { emptyList() }
     }
 }

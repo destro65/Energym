@@ -20,6 +20,7 @@ class AndroidSessionManager(private val context: Context) : SessionManager {
     private val LAST_DECREMENT_KEY = "last_decrement_date"
     private val LAST_KNOWN_DAYS_KEY = "last_known_days"
     private val USER_DATA_KEY = "user_data"
+    private val GOAL_KEY = "user_goal"
 
     override fun isLoggedIn(): Boolean {
         return getToken() != null
@@ -34,7 +35,7 @@ class AndroidSessionManager(private val context: Context) : SessionManager {
     }
 
     override fun clearSession() {
-        prefs.edit().clear().apply()
+        prefs.edit().remove(TOKEN_KEY).remove(USER_DATA_KEY).apply()
     }
 
     override fun getLastDecrementDate(): String? {
@@ -71,6 +72,14 @@ class AndroidSessionManager(private val context: Context) : SessionManager {
                 null
             }
         } else null
+    }
+
+    override fun getGoal(): String? {
+        return prefs.getString(GOAL_KEY, null)
+    }
+
+    override fun saveGoal(goal: String) {
+        prefs.edit().putString(GOAL_KEY, goal).apply()
     }
 }
 

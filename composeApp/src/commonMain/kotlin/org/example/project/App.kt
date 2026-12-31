@@ -30,7 +30,7 @@ fun App() {
     var currentScreen by remember { mutableStateOf<Screen>(Screen.Splash) }
     var isAdminUser by remember { mutableStateOf(false) }
     var currentAdminName by remember { mutableStateOf("") } 
-    var userGoal by remember { mutableStateOf("Ganar Masa Muscular") }
+    var userGoal by remember { mutableStateOf(sessionManager.getGoal() ?: "Ganar Masa Muscular") }
     var loggedUser by remember { mutableStateOf<UserInfo?>(null) }
 
     // Validación de sesión al iniciar
@@ -47,14 +47,17 @@ fun App() {
                 users.firstOrNull()
             }
 
-            if (me != null) {
-                loggedUser = me
-                sessionManager.saveUserData(me)
-                isAdminUser = (me.rol == "admin")
-                currentAdminName = me.nombre_completo
-                delay(1000)
-                currentScreen = if (isAdminUser) Screen.AdminPanel else Screen.Home
-            } else {
+                if (me != null) {
+                    loggedUser = me
+                    sessionManager.saveUserData(me)
+                    isAdminUser = (me.rol == "admin")
+                    currentAdminName = me.nombre_completo
+                    userGoal = sessionManager.getGoal() ?: "Ganar Masa Muscular"
+                    delay(3000) // Sincronizado con la duración del Splash Screen (3s)
+                    currentScreen = if (isAdminUser) Screen.AdminPanel 
+                                    else if (sessionManager.getGoal() != null) Screen.Home 
+                                    else Screen.GoalSelection
+                } else {
                 sessionManager.clearSession()
                 currentScreen = Screen.Login
             }
@@ -65,7 +68,7 @@ fun App() {
     LaunchedEffect(currentScreen) {
         if (sessionManager.isLoggedIn() && (currentScreen is Screen.Home || currentScreen is Screen.AdminPanel)) {
             val token = sessionManager.getToken() ?: ""
-            val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
+            val today = kotlinx.datetime.Clock.System.now().toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault()).date.toString()
             val lastCheck = sessionManager.getLastDecrementDate()
             if (today != lastCheck) {
                 val success = apiService.decrementSubscriptions(token)
@@ -88,7 +91,11 @@ fun App() {
                         sessionManager.saveUserData(user)
                         isAdminUser = (user.rol == "admin")
                         currentAdminName = user.nombre_completo
-                        currentScreen = if (isAdminUser) Screen.AdminPanel else Screen.GoalSelection
+                        val savedGoal = sessionManager.getGoal()
+                        if (savedGoal != null) userGoal = savedGoal
+                        currentScreen = if (isAdminUser) Screen.AdminPanel 
+                                        else if (savedGoal != null) Screen.Home 
+                                        else Screen.GoalSelection
                     }
                 )
                 is Screen.AdminPanel -> AdminPanelScreen(
@@ -96,7 +103,11 @@ fun App() {
                     onLogout = { sessionManager.clearSession(); loggedUser = null; currentScreen = Screen.Login },
                     onSwitchToUserView = { currentScreen = Screen.Home }
                 )
-                is Screen.GoalSelection -> GoalSelectionScreen(onGoalSelected = { goal -> userGoal = goal; currentScreen = Screen.Home })
+                is Screen.GoalSelection -> GoalSelectionScreen(onGoalSelected = { goal -> 
+                    userGoal = goal
+                    sessionManager.saveGoal(goal)
+                    currentScreen = Screen.Home 
+                })
                 is Screen.Home -> {
                     LaunchedEffect(Unit) {
                         while(true) {

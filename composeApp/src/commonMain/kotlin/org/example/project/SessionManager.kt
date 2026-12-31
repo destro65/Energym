@@ -13,6 +13,8 @@ interface SessionManager {
     fun saveLastKnownDays(days: Int)
     fun saveUserData(user: UserInfo)
     fun getUserData(): UserInfo?
+    fun getGoal(): String?
+    fun saveGoal(goal: String)
 }
 
 @Composable

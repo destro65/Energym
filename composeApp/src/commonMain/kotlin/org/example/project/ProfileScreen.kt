@@ -1,6 +1,5 @@
 package org.example.project
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,7 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,8 +29,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import io.kamel.image.KamelImage
+
 import io.kamel.image.asyncPainterResource
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.Composable
+
+@Composable
+expect fun BackHandlerInternal(onBack: () -> Unit)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,6 +44,7 @@ fun ProfileScreen(
     onBack: () -> Unit,
     onUpdateUser: (UserInfo, ByteArray?) -> Unit
 ) {
+    BackHandlerInternal(onBack)
     val apiService = remember { ApiService() }
     val sessionManager = rememberSessionManager()
     val scope = rememberCoroutineScope()
@@ -85,15 +90,13 @@ fun ProfileScreen(
     }
 
     if (showImagePicker) {
-        ImagePicker(
-            onImageSelected = {
-                if (it.isNotEmpty()) {
-                    selectedImageBytes = it
-                    currentFotoUrl = ""
-                }
-                showImagePicker = false
+        ImagePicker {
+            if (it.isNotEmpty()) {
+                selectedImageBytes = it
+                currentFotoUrl = ""
             }
-        )
+            showImagePicker = false
+        }
     }
 
     if (showPhotoGallery) {
@@ -228,29 +231,31 @@ fun ProfileScreen(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     OutlinedTextField(
                         value = peso,
-                        onValueChange = { if(it.all { c -> c.isDigit() || c == '.' }) peso = it },
+                        onValueChange = { /* if(it.all { c -> c.isDigit() || c == '.' }) peso = it */ },
                         label = { Text("Peso (kg)") },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
+                        readOnly = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            focusedBorderColor = Color(0xFFB39DDB),
-                            unfocusedBorderColor = Color.Gray
+                            focusedTextColor = Color.LightGray,
+                            unfocusedTextColor = Color.LightGray,
+                            focusedBorderColor = Color.DarkGray,
+                            unfocusedBorderColor = Color.DarkGray
                         ),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
                     OutlinedTextField(
                         value = altura,
-                        onValueChange = { if(it.all { c -> c.isDigit() }) altura = it },
+                        onValueChange = { /* if(it.all { c -> c.isDigit() }) altura = it */ },
                         label = { Text("Altura (cm)") },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
+                        readOnly = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            focusedBorderColor = Color(0xFFB39DDB),
-                            unfocusedBorderColor = Color.Gray
+                            focusedTextColor = Color.LightGray,
+                            unfocusedTextColor = Color.LightGray,
+                            focusedBorderColor = Color.DarkGray,
+                            unfocusedBorderColor = Color.DarkGray
                         ),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
@@ -264,7 +269,7 @@ fun ProfileScreen(
                 SocialInputField(value = fbUrl, onValueChange = { fbUrl = it }, label = "Facebook (URL)", icon = Icons.Default.Facebook)
                 SocialInputField(value = igUrl, onValueChange = { igUrl = it }, label = "Instagram (URL)", icon = Icons.Default.CameraAlt)
                 SocialInputField(value = tkUrl, onValueChange = { tkUrl = it }, label = "TikTok (URL)", icon = Icons.Default.MusicNote)
-                SocialInputField(value = waNum, onValueChange = { waNum = it }, label = "WhatsApp (Número)", icon = Icons.Default.Chat)
+                SocialInputField(value = waNum, onValueChange = { waNum = it }, label = "WhatsApp (Número)", icon = Icons.AutoMirrored.Filled.Chat)
 
                 Spacer(modifier = Modifier.height(16.dp))
 
