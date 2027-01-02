@@ -88,8 +88,9 @@ $input = json_decode(file_get_contents('php://input'), true) ?? [];
 try {
     // --- LOGIN ---
     if ($method === 'POST' && $action === 'login') {
-        $stmt = $pdo->prepare('SELECT * FROM usuarios WHERE email = ? LIMIT 1');
-        $stmt->execute([$input['email'] ?? '']);
+        $loginInput = trim($input['email'] ?? '');
+        $stmt = $pdo->prepare('SELECT * FROM usuarios WHERE email = ? OR wa_num = ? OR id_usuario = ? LIMIT 1');
+        $stmt->execute([$loginInput, $loginInput, (int)$loginInput]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
         
         if (!$user || !password_verify($input['password'] ?? '', $user['contrasena_hash'])) {
